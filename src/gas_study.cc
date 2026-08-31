@@ -165,10 +165,13 @@ struct VolumeConfig {
 };
 
 struct SimulationConfig {
-  std::size_t nPrimaries = 100000;
-  std::size_t collisionsPerElectron = 10;  // recorded per electron; also sets the time budget
+  std::size_t nPrimaries = 20000;
+  std::size_t collisionsPerElectron = 5;   // recorded per electron; also sets the time budget
   double timeWindowNs = 0.;                // 0 = auto from the collision rate
-  double timeWindowSafety = 3.0;
+  // Multiplies the time budget: t_max = safety x N / rate(E0).  1.5 leaves ample
+  // headroom (a Poisson mean of 1.5N reaches N ~93% of the time) while 3.0 was
+  // simulating ~4.5x the requested collisions and dominated the runtime.
+  double timeWindowSafety = 1.5;
   bool enableRknSteps = false;
   unsigned int randomSeed = 0;
   std::size_t maxCollisionRows = 2000000;  // cap on the collisions TTree
@@ -850,6 +853,17 @@ PointSummary RunScanPoint(MediumMagboltz& gas, const Config& cfg, const int inde
   // The field is uniform and there is no magnetic field, so Garfield's closed-form
   // parabolic step is already exact; RKN would only cost time.  Kept as a knob.
   aval.EnableRKNSteps(cfg.simulation.enableRknSteps);
+  if (cfg.simulation.enableRknSteps && index == 0) {
+    // The pre-collision direction is reconstructed with Garfield's closed-form
+    // step (see CollisionCollector::Handle).  With RKN on, Garfield integrates
+    // the flight numerically with an adaptive number of sub-steps instead, and
+    // the two no longer agree: the reconstruction then carries an error of order
+    // a few degrees at 50 kV/cm.  It buys nothing here — the field is uniform
+    // and there is no magnetic field, so the closed form is already exact.
+    std::cerr << "  WARNING: simulation.enable_rkn_steps is on. The reconstructed\n"
+                 "           pre-collision direction (dx_in/dy_in/dz_in, chi_deg)\n"
+                 "           assumes the closed-form step and becomes approximate.\n";
+  }
   aval.SetTimeWindow(0., timeWindowNs);
   aval.SetUserHandleCollision(HandleCollision);
 

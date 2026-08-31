@@ -31,8 +31,8 @@
     "n_primaries": 2000,
     "collisions_per_electron": 5,
     "time_window_ns": 0.0,
-    "time_window_safety": 3.0,
-    "enable_rkn_steps": true,
+    "time_window_safety": 1.5,
+    "enable_rkn_steps": false,
     "random_seed": 12345,
     "max_collision_rows": 200000
   },

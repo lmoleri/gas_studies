@@ -1193,7 +1193,7 @@ class ResultsPanel(QTabWidget):
             ("frac_within_ref", None,
              f"Collide within {ref_nm:g} nm", "fraction", False),
             ("cos_theta_after_mean", None,
-             "Mean cos#theta_{z} after the first collision", "#LTcos#theta_{z}#GT", False),
+             "Mean cos#theta_{z} after the first collision", "mean cos#theta_{z}", False),
             ("chi_mean_deg", None,
              "Mean scattering angle", "#LT#chi#GT [deg]", False),
         ]
@@ -1207,6 +1207,8 @@ class ResultsPanel(QTabWidget):
             pad.SetLogy(1 if logy else 0)
             pad.SetGridx()
             pad.SetGridy()
+            pad.SetLeftMargin(0.16)
+            pad.SetBottomMargin(0.14)
             leg = ROOT.TLegend(0.62, 0.68, 0.90, 0.90)
             leg.SetBorderSize(0)
             leg.SetFillStyle(0)
@@ -1241,6 +1243,15 @@ class ResultsPanel(QTabWidget):
             if not any_pt:
                 continue
             mg.Draw("A")
+            # Six pads on one canvas: ROOT's default axis text is sized relative to
+            # the pad, so on a 3x2 divide the y title is large enough to be pushed
+            # outside the frame and clipped down to its last glyph.
+            for axis, title in ((mg.GetXaxis(), "E-field [kV/cm]"), (mg.GetYaxis(), ytitle)):
+                axis.SetTitle(title)
+                axis.SetTitleSize(0.045)
+                axis.SetLabelSize(0.038)
+            mg.GetYaxis().SetTitleOffset(1.45)
+            mg.GetXaxis().SetTitleOffset(1.15)
             leg.Draw()
             self._objects.extend([mg, leg])
             pad.Modified()

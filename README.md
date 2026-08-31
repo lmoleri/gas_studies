@@ -27,7 +27,7 @@ the same workspace.
 | Launch energies | 0.5, 1, 2, 3 eV |
 | Emission | isotropic (4π); `forward_hemisphere` and `along_field` also available |
 | Fields | 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50 kV/cm |
-| Statistics | 100 000 electrons per (energy, field) point, 10 collisions recorded each |
+| Statistics | 20 000 electrons per (energy, field) point, 5 collisions recorded each |
 | Reference thickness | 100 nm |
 
 The gas is **unbounded**: every electron is tracked until it really collides, however far that takes,
@@ -46,12 +46,25 @@ or larger than the launch energy. So the electron is accelerating hard during it
 cross section grows with energy over this range, and it therefore collides **sooner** than a
 fixed-energy electron would. Measured, for a 1 eV electron:
 
-| field | ⟨r_first⟩ | ⟨r_first⟩ / λ(E₀) | ⟨E_first⟩ |
-|---|---|---|---|
-| 0.1 kV/cm | 2.26 µm | 1.00 | 1.00 eV |
-| 50 kV/cm | 0.80 µm | 0.35 | 3.82 eV |
+| E₀ | field | ⟨r_first⟩ | ⟨r_first⟩ / λ(E₀) | ⟨E_first⟩ | collide within 100 nm |
+|---|---|---|---|---|---|
+| 0.5 eV | 0.1 kV/cm | 3.46 µm | 1.00 | 0.50 eV | 2.7 % |
+| 0.5 eV | 50 kV/cm | 0.82 µm | **0.24** | 3.99 eV | 3.3 % |
+| 1 eV | 0.1 kV/cm | 2.26 µm | 1.00 | 1.00 eV | 4.5 % |
+| 1 eV | 50 kV/cm | 0.80 µm | **0.35** | 3.88 eV | 4.2 % |
+| 3 eV | 0.1 kV/cm | 0.77 µm | 1.01 | 3.00 eV | 11.9 % |
+| 3 eV | 50 kV/cm | 0.61 µm | **0.81** | 4.02 eV | 12.4 % |
 
-That ratio is the "field pull-in" panel in the GUI's scan summary.
+That ratio is the "field pull-in" panel in the GUI's scan summary. Three things fall out of it:
+
+- The pull-in is **strongest for the lowest launch energy** — a 0.5 eV electron has the longest mean
+  free path, so the field has the most room to work on it before it collides.
+- ⟨E_first⟩ converges to **~4 eV at 50 kV/cm whatever the launch energy**: by then the field, not the
+  starting condition, sets the energy at the first collision.
+- The **fraction colliding within 100 nm is essentially field-independent** (it varies by <0.5
+  percentage points across the whole 0.1–50 kV/cm range, while the mean distance moves by 4×). 100 nm
+  is short enough that the field has not done anything yet — what fixes it is the launch energy
+  alone, through the cross section.
 
 **The direction after a collision is close to isotropic.** cos θ_z (against the field axis) is flat
 with a small forward tilt that grows with the field; the scattering angle χ peaks near 90°, which is
@@ -108,6 +121,8 @@ Both are derived at startup from `gas.GetElectronCollisionRate(E₀)`, and both 
   `t_max = collisions_per_electron × safety / rate(E₀)`. This is what actually stops the track;
   without it a low-field electron random-walks inside the box for ~(box/λ)² collisions. It bounds
   the *collision count*, not the first collision — the log reports both so you can see that.
+  `safety` defaults to 1.5, which reaches the requested collision count ~93 % of the time; the
+  `n_coll_mean` column tells you how much was actually simulated.
 
 ### The self-check that matters
 
@@ -211,6 +226,60 @@ curves are directly comparable; overlaying histograms with different ranges sile
 Lengths are **micrometres**, times nanoseconds, energies eV, angles degrees throughout the output.
 Internally the code works in Garfield's own cm / ns / eV.
 
+## Verifying the reconstruction
+
+Between two consecutive collisions the trajectory is a parabola under a constant acceleration, so
+exactly
+
+```math
+\vec{v}_\text{end} \;=\; 2\,\frac{\Delta \vec r}{\Delta t} \;-\; \vec v_\text{start}
+```
+
+That identity uses only recorded quantities — the collision positions and times, and the velocity
+leaving the previous collision — and is completely independent of the reconstruction formula. So it
+is a real check on it:
+
+```bash
+python3 tools/verify_reconstruction.py results/<run>/gas_study.root
+```
+
+With the shipped configuration it agrees to machine precision (max direction error 1.7 × 10⁻⁶
+degrees, speed error 2 × 10⁻¹¹ relative, at both 1 and 50 kV/cm).
+
+This check is what caught `enable_rkn_steps` being left on: with RKN, Garfield integrates the flight
+numerically over an adaptive *integer* number of sub-steps instead of using its closed-form step, and
+the reconstruction disagreed by up to a few degrees at 50 kV/cm — with the tell-tale quantised ratios
+2/3, 5/6, 8/9 that gave the sub-step count away. Nothing in the first-collision distributions looked
+wrong; only this identity showed it.
+
+## Runtime
+
+A full 36-point default scan takes **about 20 seconds**. The cost is dominated by the *lowest* launch
+energy, and the reason is Garfield's null-collision method: the free-flight time is drawn from the
+**maximum** collision rate over the whole energy grid, and everything above the real rate at the
+current energy is rejected as a null collision. That maximum sits at 16 eV (13 072 ns⁻¹), so
+
+| launch energy | real rate | wasted null steps per real collision |
+|---|---|---|
+| 0.5 eV | 121 ns⁻¹ | 108 × |
+| 1 eV | 263 ns⁻¹ | 50 × |
+| 2 eV | 694 ns⁻¹ | 19 × |
+| 3 eV | 1351 ns⁻¹ | 10 × |
+
+Lowering `max_electron_energy_eV` does not help: 16 eV is inside the range a 50 kV/cm electron
+actually reaches, and Garfield would raise the ceiling back.
+
+Cost scales as `n_primaries × collisions_per_electron × time_window_safety / rate(E₀)`. The defaults
+give a 0.7 % statistical error on ⟨r_first⟩, which is far finer than the physics differences being
+measured; raise `n_primaries` to 100 000 for ~0.3 % at ~5× the runtime.
+
+`collisions_per_electron` caps what is *recorded*; the time window, sized from the collision rate at
+the **launch** energy, decides what is *simulated*. At a high field the electron heats up and starts
+colliding far more often than that estimate assumed, so `n_coll_mean` in the summary runs well above
+the requested count (354 against a requested 5 at 0.5 eV / 50 kV/cm). That is wasted work, not a
+wrong result — and the window cannot simply be shortened, because the first collision of a cold
+electron genuinely takes ~1/rate(E₀) to happen.
+
 ## Configuration
 
 `config/default_gas_study.json` is the study above; `config/smoke_gas_study.json` is the CTest
@@ -226,9 +295,9 @@ version. `0.0` means "auto" for every derived quantity (box size, time window, h
 | | `emission` | `isotropic` \| `forward_hemisphere` \| `along_field` |
 | `scan` | `field_kv_per_cm` | scan axis 2 |
 | `volume` | `box_half_size_um`, `box_mfp_factor`, `box_min_half_size_um` | the tracking box |
-| `simulation` | `n_primaries`, `collisions_per_electron` | statistics |
+| `simulation` | `n_primaries`, `collisions_per_electron` | statistics — see [Runtime](#runtime) |
 | | `time_window_ns`, `time_window_safety` | the hard stop |
-| | `enable_rkn_steps` | off by default: with a uniform field and no B field the closed-form parabolic step is already exact, so RKN only costs time |
+| | `enable_rkn_steps` | **leave off.** With a uniform field and no magnetic field Garfield's closed-form parabolic step is already exact, so RKN only costs time — and it invalidates the pre-collision direction reconstruction (see below). The binary warns if you turn it on |
 | | `random_seed` | seeds **both** ROOT's `gRandom` and Garfield's own engine — `AvalancheMicroscopic` does not draw from `gRandom` |
 | `analysis` | `reference_thickness_nm` | the 100 nm marker and summary column |
 | | `validate_mean_free_path`, `validation_primaries`, `validation_tolerance_pct` | the zero-field check |
