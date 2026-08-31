@@ -1,0 +1,20 @@
+.DS_Store
+build/
+results/
+cmake-build-*/
+.idea/
+.vscode/
+
+# ROOT outputs
+*.root
+
+# Python bytecode
+**/__pycache__/
+*.pyc
+*.pyo
+
+# LaTeX build artifacts
+docs/*.pdf
+**/*.aux
+**/*.synctex.gz
+docs/*.log

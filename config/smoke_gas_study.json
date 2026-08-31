@@ -1,0 +1,49 @@
+{
+  "gas": {
+    "gas1": "ar",
+    "gas1_fraction_pct": 93.0,
+    "gas2": "co2",
+    "temperature_K": 293.15,
+    "pressure_Torr": 750.06,
+    "enable_thermal_motion": true,
+    "enable_penning": false,
+    "max_electron_energy_eV": 60.0
+  },
+  "source": {
+    "initial_energies_eV": [
+      1.0,
+      3.0
+    ],
+    "emission": "isotropic"
+  },
+  "scan": {
+    "field_kv_per_cm": [
+      1.0,
+      50.0
+    ]
+  },
+  "volume": {
+    "box_half_size_um": 0.0,
+    "box_mfp_factor": 25.0,
+    "box_min_half_size_um": 10.0
+  },
+  "simulation": {
+    "n_primaries": 2000,
+    "collisions_per_electron": 5,
+    "time_window_ns": 0.0,
+    "time_window_safety": 3.0,
+    "enable_rkn_steps": true,
+    "random_seed": 12345,
+    "max_collision_rows": 200000
+  },
+  "analysis": {
+    "reference_thickness_nm": 100.0,
+    "distance_hist_max_um": 0.0,
+    "distance_hist_bins": 400,
+    "energy_hist_bins": 400,
+    "angle_hist_bins": 100,
+    "validate_mean_free_path": true,
+    "validation_primaries": 2000,
+    "validation_tolerance_pct": 5.0
+  }
+}
