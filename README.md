@@ -17,6 +17,9 @@ the same workspace.
 > **Status:** verified end to end — the build, the CTest smoke run, the zero-field mean-free-path
 > validation, the full 36-point default scan, and every GUI tab against real output.
 
+> **Picking this up fresh?** [HANDOFF.md](HANDOFF.md) has the environment, the repository
+> layout, the Garfield++ API facts verified against source, and the traps already hit.
+
 ---
 
 ## The default study
